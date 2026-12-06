@@ -1,0 +1,64 @@
+import javax.inject.Inject
+import org.gradle.api.file.FileSystemOperations
+
+plugins {
+    id 'com.android.application' version '9.0.1'
+}
+
+abstract class PackageWebAssets extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getWebFiles()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void copyAssets() {
+        files.sync {
+            from(webFiles.asFileTree)
+            into(outputDirectory)
+        }
+    }
+}
+
+def webAssets = tasks.register('packageWebAssets', PackageWebAssets) {
+    webFiles.from(rootProject.fileTree(rootDir.parentFile) {
+        include 'index.html', 'styles.css', 'app.js', 'config.js', 'dates.js', 'assets/**'
+    })
+    outputDirectory.set(layout.buildDirectory.dir('generated/webAssets'))
+}
+
+android {
+    namespace 'app.kimdekaldi'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.kimdekaldi'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        testInstrumentationRunner 'app.kimdekaldi.SmokeInstrumentation'
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets.addGeneratedSourceDirectory(webAssets) { it.outputDirectory }
+    }
+}

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="tr" data-app="loan">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0c1511">
+  <meta name="description" content="Ödünç verdiğin ve aldığın eşyaların iade günlerini takip et.">
+  <title>Kimde Kaldı?</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">İçeriğe geç</a>
+  <header class="header">
+    <div class="shell header-inner">
+      <a class="brand" href="#main" aria-label="Ana ekran">
+        <span class="mark" aria-hidden="true"></span><span id="brand">Kimde Kaldı?</span>
+      </a>
+      <button id="notifications" class="quiet" type="button" hidden>Bildirimleri aç</button>
+    </div>
+  </header>
+  <main class="shell" id="main" tabindex="-1">
+    <section class="summary" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Ödünç defteri</h1>
+        <p id="intro"></p>
+      </div>
+      <button class="primary" id="add" type="button">Yeni kayıt</button>
+    </section>
+    <div class="workspace">
+      <section class="records" aria-labelledby="list-heading">
+        <div class="record-head">
+          <h2 id="list-heading">Ödünç kayıtları</h2>
+          <span id="count"></span>
+        </div>
+        <div class="toolbar">
+          <div class="switch" aria-label="Kayıt görünümü" role="group">
+            <button id="active" type="button" aria-pressed="true">Açık kayıtlar</button>
+            <button id="archive" type="button" aria-pressed="false">İade edilenler</button>
+          </div>
+          <label class="search"><span class="sr-only">Kayıtlarda ara</span>
+            <input id="search" type="search" placeholder="Kayıtlarda ara">
+          </label>
+        </div>
+        <div id="list"></div>
+      </section>
+      <aside id="side">
+        <section class="panel" id="next" aria-labelledby="next-heading">
+          <h2 id="next-heading">Sıradaki tarih</h2>
+          <div id="next-content"></div>
+        </section>
+        <section class="panel" id="editor" aria-labelledby="editor-title" hidden>
+          <h2 id="editor-title">Yeni kayıt</h2>
+          <form id="entry">
+            <label><span id="title-label">Eşya</span><input name="title" maxlength="70" required></label>
+            <div id="specific"></div>
+            <label><span id="date-label">Ödünç tarihi</span><input type="date" name="start" min="2000-01-01" max="2100-12-31" required></label>
+            <div id="deadline"></div>
+            <label id="reminder-field" class="check" hidden><input type="checkbox" name="remind" checked> <span>Günü geldiğinde hatırlat</span></label>
+            <label>Not <span class="optional">(isteğe bağlı)</span><textarea name="note" rows="2" maxlength="240"></textarea></label>
+            <p id="error" class="error" role="alert"></p>
+            <div class="actions">
+              <button class="primary" type="submit">Kaydet</button>
+              <button class="quiet" id="cancel" type="button">Vazgeç</button>
+            </div>
+          </form>
+        </section>
+      </aside>
+    </div>
+    <p id="notice" class="notice" role="status"></p>
+    <noscript><p>Kayıt tutmak için JavaScript’i etkinleştir.</p></noscript>
+  </main>
+  <footer class="shell footer">Kayıtlar bu cihazda saklanır.</footer>
+  <dialog id="remove" aria-labelledby="remove-title">
+    <h2 id="remove-title">Kayıt silinsin mi?</h2>
+    <p id="remove-name"></p>
+    <form method="dialog" class="actions">
+      <button type="submit" value="cancel" class="quiet" autofocus>Vazgeç</button>
+      <button type="submit" value="delete" class="danger">Sil</button>
+    </form>
+  </dialog>
+</body>
+</html>
