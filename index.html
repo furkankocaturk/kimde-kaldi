@@ -16,7 +16,10 @@
       <a class="brand" href="#main" aria-label="Ana ekran">
         <span class="mark" aria-hidden="true"></span><span id="brand">Kimde Kaldı?</span>
       </a>
-      <button id="notifications" class="quiet" type="button" hidden>Bildirimleri aç</button>
+      <div class="header-actions">
+        <button id="open-backup" class="quiet" type="button">Yedek</button>
+        <button id="notifications" class="quiet" type="button" hidden>Bildirimleri aç</button>
+      </div>
     </div>
   </header>
   <main class="shell" id="main" tabindex="-1">
@@ -42,12 +45,28 @@
             <input id="search" type="search" placeholder="Kayıtlarda ara">
           </label>
         </div>
+        <div id="filters" class="filters" hidden>
+          <label>Tarih
+            <select id="due-filter">
+              <option value="all">Tüm tarihler</option>
+              <option value="late">Tarihi geçenler</option>
+              <option value="week">7 gün içinde</option>
+            </select>
+          </label>
+          <label><span id="category-label">Tür</span>
+            <select id="category-filter"><option value="all">Tümü</option></select>
+          </label>
+        </div>
         <div id="list"></div>
       </section>
       <aside id="side">
         <section class="panel" id="next" aria-labelledby="next-heading">
           <h2 id="next-heading">Sıradaki tarih</h2>
           <div id="next-content"></div>
+          <div class="next-actions">
+            <button class="quiet" id="show-late" type="button" hidden></button>
+            <button class="quiet" id="show-week" type="button" hidden></button>
+          </div>
         </section>
         <section class="panel" id="editor" aria-labelledby="editor-title" hidden>
           <h2 id="editor-title">Yeni kayıt</h2>
@@ -67,10 +86,24 @@
         </section>
       </aside>
     </div>
-    <p id="notice" class="notice" role="status"></p>
+    <div id="feedback" class="notice" hidden>
+      <span id="notice" role="status"></span>
+      <button id="undo" class="quiet" type="button" hidden>Geri al</button>
+    </div>
     <noscript><p>Kayıt tutmak için JavaScript’i etkinleştir.</p></noscript>
   </main>
   <footer class="shell footer">Kayıtlar bu cihazda saklanır.</footer>
+  <dialog id="backup" aria-labelledby="backup-title">
+    <h2 id="backup-title">Yedek ve aktarım</h2>
+    <p>Web ile Android arasında kayıt taşımak için aynı uygulamanın yedeğini seç. Cihazındaki kayıtlar korunur.</p>
+    <div class="actions">
+      <button class="primary" id="export-backup" type="button">Yedek al</button>
+      <button class="quiet" id="import-backup" type="button">Yedeği içe aktar</button>
+    </div>
+    <p id="backup-result" role="status"></p>
+    <input type="file" id="backup-file" accept=".json,application/json" hidden>
+    <form method="dialog"><button class="quiet" type="submit" autofocus>Kapat</button></form>
+  </dialog>
   <dialog id="remove" aria-labelledby="remove-title">
     <h2 id="remove-title">Kayıt silinsin mi?</h2>
     <p id="remove-name"></p>

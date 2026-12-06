@@ -23,7 +23,10 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -34,7 +37,11 @@ public final class MainActivity extends Activity {
     private static final String HOME = "https://" + HOST + "/index.html";
     private static final String PAPER = "#0C1511";
     private static final int ALLOW_NOTIFICATIONS = 72;
+    private static final int OPEN_BACKUP = 73;
+    private static final int SAVE_BACKUP = 74;
+    private static final int MAX_BACKUP_BYTES = 2_000_000;
     private WebView web;
+    private byte[] pendingBackup;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -80,7 +87,7 @@ public final class MainActivity extends Activity {
     private static String mimeType(String path) {
         return switch (path) {
             case "/index.html" -> "text/html";
-            case "/app.js", "/config.js", "/dates.js" -> "text/javascript";
+            case "/app.js", "/config.js", "/dates.js", "/records.js" -> "text/javascript";
             case "/styles.css" -> "text/css";
             case "/assets/fonts/newsreader-latin.woff2", "/assets/fonts/newsreader-latin-ext.woff2" -> "font/woff2";
             default -> null;
@@ -172,6 +179,115 @@ public final class MainActivity extends Activity {
             runOnUiThread(MainActivity.this::requestReminderAccess);
         }
 
+        @JavascriptInterface
+        public void pickBackup() {
+            runOnUiThread(() -> openBackupPicker(OPEN_BACKUP, new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")));
+        }
+
+        @JavascriptInterface
+        public void saveBackup(String name, String text) {
+            if (name == null || !name.matches("[a-z-]+-yedek-[0-9]{4}-[0-9]{2}-[0-9]{2}\\.json") ||
+                text == null || text.length() > MAX_BACKUP_BYTES) return;
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+            runOnUiThread(() -> {
+                if (bytes.length > MAX_BACKUP_BYTES) {
+                    backupResult("Yedek dosyası çok büyük.");
+                    return;
+                }
+                if (pendingBackup != null) return;
+                pendingBackup = bytes;
+                openBackupPicker(SAVE_BACKUP, new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name));
+            });
+        }
+    }
+
+    private void openBackupPicker(int request, Intent picker) {
+        try {
+            startActivityForResult(picker, request);
+        } catch (ActivityNotFoundException error) {
+            if (request == SAVE_BACKUP) pendingBackup = null;
+            backupResult("Dosya seçici açılamadı.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent intent) {
+        super.onActivityResult(request, result, intent);
+        if (request != OPEN_BACKUP && request != SAVE_BACKUP) return;
+        byte[] bytes = request == SAVE_BACKUP ? pendingBackup : null;
+        if (request == SAVE_BACKUP) pendingBackup = null;
+        if (result != RESULT_OK || intent == null || intent.getData() == null) return;
+        Uri uri = intent.getData();
+        if (!"content".equals(uri.getScheme())) {
+            backupResult("Geçerli bir dosya seç.");
+            return;
+        }
+        new Thread(() -> {
+            if (request == OPEN_BACKUP) readBackup(uri);
+            else writeBackup(uri, bytes);
+        }, "daybook-backup").start();
+    }
+
+    private void readBackup(Uri uri) {
+        try (var source = getContentResolver().openInputStream(uri);
+             var content = new ByteArrayOutputStream()) {
+            if (source == null) throw new IOException();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = source.read(buffer)) != -1) {
+                if (content.size() + count > MAX_BACKUP_BYTES) {
+                    backupResult("Yedek dosyası çok büyük.");
+                    return;
+                }
+                content.write(buffer, 0, count);
+            }
+            sendBackupChunks(content.toString(StandardCharsets.UTF_8.name()));
+        } catch (IOException | SecurityException error) {
+            backupResult("Dosya okunamadı. Yedeği yeniden seç.");
+        }
+    }
+
+    private void writeBackup(Uri uri, byte[] bytes) {
+        if (bytes == null) {
+            backupResult("Yedek oluşturulamadı. Yeniden dene.");
+            return;
+        }
+        try (var output = getContentResolver().openOutputStream(uri, "wt")) {
+            if (output == null) throw new IOException();
+            output.write(bytes);
+        } catch (IOException | SecurityException error) {
+            backupResult("Yedek yazılamadı. Başka bir konum seç.");
+            return;
+        }
+        backupResult("Yedek kaydedildi.");
+    }
+
+    private void sendBackupChunks(String content) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            int offset = 0;
+            do {
+                int end = Math.min(content.length(), offset + 8192);
+                if (end < content.length() && Character.isHighSurrogate(content.charAt(end - 1))) end--;
+                web.evaluateJavascript("window.daybookBackupChunk?.(" + (offset == 0) + "," +
+                    (end == content.length()) + "," + JSONObject.quote(content.substring(offset, end)) + ")", null);
+                offset = end;
+            } while (offset < content.length());
+        });
+    }
+
+    private void backupResult(String message) {
+        sendBackupEvent("daybookBackupResult", message);
+    }
+
+    private void sendBackupEvent(String handler, String value) {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                web.evaluateJavascript("window." + handler + "?.(" + JSONObject.quote(value) + ")", null);
+            }
+        });
     }
 
     private void showMessage(String text) {

@@ -140,7 +140,34 @@ output { color: var(--accent); font-weight: 650; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .error { color: var(--late); font-size: .84rem; }
 .error:empty { display: none; }
-.notice { min-height: 1.55em; margin-top: 15px; color: var(--accent); }
+.notice {
+  position: fixed;
+  z-index: 2;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .88rem;
+}
+.notice .quiet { color: var(--accent); }
+.header-actions, .next-actions, .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.header-actions { justify-content: flex-end; padding-block: 8px; }
+.header-actions .quiet, .next-actions .quiet, .presets .quiet { font-size: .84rem; }
+.next-actions:has(button:not([hidden])), .presets { margin-top: 9px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+.filters label { color: var(--muted); font-size: .82rem; }
+.filters select { margin-top: 4px; }
+#backup-result:empty { display: none; }
+#backup form { margin-top: 12px; }
 .footer { margin-top: 21px; padding-block: 16px; color: var(--muted); font-size: .81rem; border-top: 1px solid var(--line); }
 dialog { max-width: min(26rem, calc(100% - 2rem)); padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); }
 dialog::backdrop { background: #000a; }
@@ -159,5 +186,5 @@ dialog p { margin: .65rem 0 1rem; overflow-wrap: anywhere; }
   .toolbar { align-items: stretch; }
   .search { flex-basis: 100%; }
   .row-date { font-size: .79rem; }
-  .header .quiet { font-size: .79rem; }
+  .header .quiet { font-size: .76rem; padding-inline: .55rem; }
 }

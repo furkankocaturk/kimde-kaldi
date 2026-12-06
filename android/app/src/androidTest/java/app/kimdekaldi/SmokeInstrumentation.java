@@ -3,6 +3,12 @@ package app.kimdekaldi;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.NotificationManager;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import java.nio.charset.StandardCharsets;
+import java.util.Scanner;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -22,9 +28,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class SmokeInstrumentation extends Instrumentation {
+    private boolean verifyUpgrade;
+
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        verifyUpgrade = arguments != null && "yes".equals(arguments.getString("upgrade"));
         start();
     }
 
@@ -33,7 +42,8 @@ public final class SmokeInstrumentation extends Instrumentation {
         Bundle result = new Bundle();
         try {
             runSmoke();
-            result.putString("stream", "\nKayıt, yeniden açma, hatırlatma, erteleme ve arşiv doğrulandı.\n");
+            String history = verifyUpgrade ? "1.0.0 geçmişi, " : "";
+            result.putString("stream", "\nKayıt, " + history + "bildirim, erteleme, geri alma ve dosyadan yedek akışı doğrulandı.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "\n" + error + "\n");
@@ -50,6 +60,11 @@ public final class SmokeInstrumentation extends Instrumentation {
         Activity activity = launch();
         WebView web = getWeb(activity);
         until(web, "document.querySelector('#specific select') !== null");
+        if (verifyUpgrade) {
+            evaluate(web, "document.querySelector('#archive').click()");
+            until(web, "Array.from(document.querySelectorAll('.row h3')).some(heading => heading.textContent.startsWith('1.0.0 yükseltme kontrolü '))");
+            evaluate(web, "document.querySelector('#active').click()");
+        }
 
         String name = JSONObject.quote(title);
         String fields = loan
@@ -89,10 +104,72 @@ public final class SmokeInstrumentation extends Instrumentation {
             until(web, "!(" + row + ")");
             check(!preferences.getString("schedule", "[]").contains(id), "Kapanan kayıt hâlâ bildirim planında");
             check(!new JSONObject(ReminderReceiver.postponed(context)).has(key), "Kapanan kaydın ertelemesi kaldı");
+            evaluate(web, "document.querySelector('#undo').click()");
+            until(web, "Boolean(" + row + ")");
+            evaluate(web, "(" + row + ").querySelector('.row-complete').click()");
             evaluate(web, "document.querySelector('#archive').click()");
             until(web, "Boolean(" + row + ")");
+            if (Build.VERSION.SDK_INT >= 29) verifyBackup(web, id);
         } finally {
             runOnMainSync(reopened::finish);
+        }
+    }
+
+    private void verifyBackup(WebView web, String id) throws Exception {
+        var resolver = getTargetContext().getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, "daybook-test-" + System.nanoTime() + ".json");
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        check(uri != null, "Yedek deneme dosyası açılamadı");
+        try {
+            evaluate(web, "document.querySelector('#open-backup').click()");
+            runWithDocument(web, Intent.ACTION_CREATE_DOCUMENT, "#export-backup", uri);
+            until(web, "document.querySelector('#backup-result').textContent === 'Yedek kaydedildi.'");
+            JSONObject exported;
+            try (var stream = resolver.openInputStream(uri);
+                 var scanner = new Scanner(stream, StandardCharsets.UTF_8.name()).useDelimiter("\\A")) {
+                exported = new JSONObject(scanner.next());
+            }
+            JSONArray saved = exported.getJSONArray("records");
+            JSONObject matching = null;
+            for (int index = 0; index < saved.length(); index++) {
+                JSONObject candidate = saved.getJSONObject(index);
+                if (id.equals(candidate.getString("id"))) matching = candidate;
+            }
+            check(matching != null, "Yedekte deneme kaydı yok");
+            matching.put("id", "backup-test-" + System.nanoTime());
+            matching.put("title", "Yedekten gelen");
+            matching.put("closed", "");
+            exported.put("records", new JSONArray().put(matching));
+            try (var output = resolver.openOutputStream(uri, "wt")) {
+                output.write(exported.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            runWithDocument(web, Intent.ACTION_OPEN_DOCUMENT, "#import-backup", uri);
+            until(web, "document.querySelector('#backup-result').textContent.includes('1 kayıt eklendi.')");
+            runWithDocument(web, Intent.ACTION_OPEN_DOCUMENT, "#import-backup", uri);
+            until(web, "document.querySelector('#backup-result').textContent.includes('1 mevcut kayıt korundu.')");
+            evaluate(web, "document.querySelector('#backup').close(); document.querySelector('#active').click()");
+            until(web, "Array.from(document.querySelectorAll('.row h3')).some(heading => heading.textContent === 'Yedekten gelen')");
+        } finally {
+            resolver.delete(uri, null, null);
+        }
+    }
+
+    private void runWithDocument(WebView web, String action, String button, Uri uri) throws InterruptedException {
+        ActivityMonitor monitor = new ActivityMonitor() {
+            @Override
+            public ActivityResult onStartActivity(Intent intent) {
+                return action.equals(intent.getAction()) ? new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)) : null;
+            }
+        };
+        addMonitor(monitor);
+        try {
+            evaluate(web, "document.querySelector('" + button + "').click()");
+            for (int poll = 0; poll < 40 && monitor.getHits() == 0; poll++) SystemClock.sleep(100);
+            check(monitor.getHits() == 1, "Android belge seçici açılmadı");
+        } finally {
+            removeMonitor(monitor);
         }
     }
 

@@ -8,6 +8,7 @@ const files = new Map([
   ['app.js', 'text/javascript; charset=utf-8'],
   ['config.js', 'text/javascript; charset=utf-8'],
   ['dates.js', 'text/javascript; charset=utf-8'],
+  ['records.js', 'text/javascript; charset=utf-8'],
   ['assets/fonts/newsreader-latin.woff2', 'font/woff2'],
   ['assets/fonts/newsreader-latin-ext.woff2', 'font/woff2']
 ]);
